@@ -1,0 +1,11 @@
+# Made while running: your strikes, and your friends-mode name, room code and key
+strikes.json
+friends.json
+# Screenshots can show your real agent and project names
+*.jpg
+*.png
+!themes.jpg
+.claude/
+node_modules/
+# Unfinished ideas
+later/
