@@ -42,7 +42,7 @@ function paint(box) {
   const { a, reasons, helpers, name } = box.ctx, n = a.strikes || 0, up = a.state !== 'idle', out = n >= 3;
   const sig = JSON.stringify([n, up, box.mode, box.note, box.busy, a.replacedBy, helpers]);
   if (sig === box.sig) return; box.sig = sig;
-  const cant = a.friend ? `This is ${a.friend}'s agent. You can watch it, but not control it.` : a.tool === 'claude' ? "Shoal can't message Claude Code agents. Talk to this one in the Claude app." : '';
+  const cant = a.friend ? `This is ${a.friend}'s agent. You can watch it, but not control it.` : a.place ? `This one is on the ${a.place}. You can watch it, but not message it from here.` : a.tool === 'claude' ? "Shoal can't message Claude Code agents. Talk to this one in the Claude app." : '';
   if (cant) return box.node.replaceChildren(el('p', { className: 'meta', textContent: cant }));
   if (a.replacedBy) return box.node.replaceChildren(el('p', { className: 'meta', textContent: 'Fired after three strikes. ' }, el('button', { className: 'more', textContent: 'Show the new one', onclick: () => box.ctx.onDone('show', { id: a.replacedBy }) })));
   const mode = m => () => { box.mode = box.mode === m ? '' : m; box.note = ''; paint(box); if (m === 'mad' && box.mode) box.text.focus(); };

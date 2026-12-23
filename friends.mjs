@@ -3,11 +3,9 @@
 // Never titles, messages, prompts, file names, commands or code. Nothing that comes back can control anything here.
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { CODE, DOING, MOST, PAGE, RELAY, join, readInvite, relayUrl, unpack, word } from './public/room.js';
 
-const TOOLS = ['claude', 'opencode'];
-const DOING = { think: 'Thinking', read: 'Reading', search: 'Searching', edit: 'Editing', run: 'Running something', web: 'On the web', write: 'Writing a reply', delegate: 'Waiting on helpers', wait: 'Waiting for an answer' };
-const DAY = 864e5, MOST = 150;
-const word = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+const DAY = 864e5, HOME = process.env.SHOAL_PAGE || PAGE, USUAL = process.env.SHOAL_RELAY || RELAY;
 
 // Exactly what gets sent, and nothing else.
 export function summary(agents, key) {
@@ -17,46 +15,27 @@ export function summary(agents, key) {
   const sent = new Set(list.map(a => a.id));
   return list.map(a => ({ id: hide(a.id), parent: sent.has(a.parent) ? hide(a.parent) : '', tool: a.tool, project: word(a.project, 40), n: nth.get(a.id), up: a.state !== 'idle', act: a.state === 'idle' ? '' : a.state === 'wait' ? 'wait' : DOING[a.act] ? a.act : 'think', at: Math.floor(a.updated / 60e3) * 60e3, born: Math.floor(a.created / 60e3) * 60e3 }));
 }
-// A friend's data is not trusted: only known fields in known shapes get through.
-export function unpack(person) {
-  const name = word(person?.name, 24) || 'A friend', pid = String(person?.id).replace(/[^a-f0-9]/g, '').slice(0, 16), id = v => /^[a-f0-9]{16}$/.test(v) ? `friend:${pid}:${v}` : null, now = Date.now(), time = v => Number.isFinite(v) ? Math.min(now, Math.max(0, v)) : now;
-  return (Array.isArray(person?.agents) ? person.agents : []).slice(0, MOST).filter(a => a && id(a.id) && TOOLS.includes(a.tool)).map(a => {
-    const parent = a.parent ? id(a.parent) : null, up = a.up === true, act = Object.hasOwn(DOING, a.act) ? a.act : 'think', n = Number.isInteger(a.n) && a.n > 0 && a.n < 1e4 ? a.n : 1;
-    return { id: id(a.id), friend: name, tool: a.tool, parent, title: parent ? `Helper ${n}` : `${name}'s session`, project: `${name}: ${word(a.project, 40) || 'No folder'}`, model: '', state: up ? 'work' : 'idle', act: up ? (act === 'wait' ? 'think' : act) : null, text: up ? (act === 'wait' ? `Waiting for ${name}` : DOING[act]) : '', after: '', since: 0, started: 0, failed: false, created: time(a.born), updated: time(a.at) };
-  });
-}
-
+const SAYS = { joining: 'Joining the room.', down: "Can't reach the relay. Trying again.", full: 'The room is full.', moved: 'You are sharing from another copy of Shoal.' };
 export function friends(file) {
   let me = {}; try { me = JSON.parse(readFileSync(file, 'utf8')); } catch {}
   me.key ||= randomBytes(24).toString('hex');
-  let people = [], error = '', last = 0, busy = false;
+  let room = null;
   const save = () => writeFileSync(file, JSON.stringify(me, null, 1));
-  const post = async body => {
-    const r = await fetch(me.relay + '/share', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(6000), redirect: 'error' });
-    if (!r.ok) throw new Error(r.status === 429 ? 'The room is full or too busy.' : `The relay said no (${r.status}).`);
-    const text = await r.text(); if (text.length > 1e6) throw new Error('The relay sent too much.');
-    return JSON.parse(text);
-  };
+  const enter = () => { room?.leave(); room = me.on && CODE.test(me.room) && relayUrl(me.relay) ? join({ relay: me.relay, room: me.room, role: 'share', key: me.key }) : null; };
+  enter();
   return {
-    // Runs with the board's own loop, but only talks to the relay every 4 seconds.
-    async sync(agents) {
-      if (!me.on || busy || Date.now() - last < 4000) return;
-      busy = true; last = Date.now(); const room = me.room;
-      try { const got = await post({ room, key: me.key, name: me.name, agents: summary(agents, me.key) }); if (me.on && me.room === room) { people = (Array.isArray(got.people) ? got.people : []).slice(0, 12); error = ''; } }
-      catch (e) { error = /^The /.test(e.message) ? e.message : "Can't reach the relay. Trying again."; people = []; }
-      busy = false;
-    },
-    agents: () => me.on ? people.flatMap(unpack) : [],
-    state: () => ({ on: !!me.on, name: me.name || '', relay: me.relay || '', invite: me.on ? `${me.relay}#${me.room}` : '', error: me.on ? error : '', people: me.on ? people.map(p => ({ name: word(p?.name, 24) || 'A friend', working: unpack(p).filter(a => a.state !== 'idle').length })) : [] }),
+    sync(agents) { if (room?.state === 'in') room.post({ name: me.name, agents: summary(agents, me.key) }); },
+    agents: () => room ? room.people().flatMap(unpack) : [],
+    state: () => ({ on: !!room, name: me.name || '', ready: !!USUAL, invite: room ? `${HOME}#${me.room}${me.relay === RELAY ? '' : ',' + me.relay}` : '', error: SAYS[room?.state] || '', watching: room?.watching || 0,
+      people: room ? room.people().map(p => ({ name: p.name, working: p.agents.filter(a => a.up).length })) : [] }),
     async set({ on, name, link }) {
-      if (!on) { const was = me.on; me.on = false; people = []; save(); if (was) post({ room: me.room, key: me.key, leave: true }).catch(() => {}); return { note: 'Sharing is off' }; }
+      if (!on) { me.on = false; enter(); save(); return { note: 'Sharing is off' }; }
       name = word(name, 24); if (!name) throw new Error('Pick a name your friends will see.');
-      let u; try { u = new URL(String(link).trim()); } catch { throw new Error('Paste an invite link, or the address of a relay.'); }
-      const here = ['localhost', '127.0.0.1'].includes(u.hostname);
-      if (u.protocol !== 'https:' && !(here && u.protocol === 'http:')) throw new Error('The link has to start with https.');
-      const room = u.hash.slice(1); if (room && !/^[a-z0-9]{20,40}$/.test(room)) throw new Error('That invite link looks cut off.');
-      Object.assign(me, { on: true, name, relay: u.origin + u.pathname.replace(/\/+$/, ''), room: room || randomBytes(16).toString('hex') });
-      last = 0; people = []; error = ''; save(); return { note: 'Sharing is on' };
+      link = String(link || '').trim(); const at = link.indexOf('#'); let to;
+      if (at >= 0) { to = readInvite(link.slice(at + 1), USUAL); if (!to) throw new Error('That invite link looks cut off or wrong. Ask for it again.'); }
+      else if (link && link.replace(/\/+$/, '') === HOME.replace(/\/+$/, '')) throw new Error('That link is missing its room code. Ask for it again.');
+      else { const relay = link ? relayUrl(link) : USUAL; if (!relay) throw new Error(link ? 'That is not an invite link.' : 'Friends mode has no relay online yet.'); to = { relay, room: randomBytes(16).toString('hex') }; }
+      Object.assign(me, { on: true, name, ...to }); save(); enter(); return { note: 'Sharing is on' };
     },
   };
 }

@@ -1,0 +1,11 @@
+{
+  // Put it online with: npx wrangler deploy   (from this folder, signed in to Cloudflare)
+  "name": "shoal-relay",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-01",
+  "observability": { "enabled": false },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  // The free plan only allows this kind of Durable Object. Shoal never writes to its storage.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "ratelimits": [{ "name": "JOINS", "namespace_id": "4790", "simple": { "limit": 30, "period": 60 } }]
+}

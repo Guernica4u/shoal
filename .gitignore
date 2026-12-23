@@ -1,11 +1,14 @@
 # Made while running: your strikes, and your friends-mode name, room code and key
 strikes.json
 friends.json
+# Addresses of your other computers
+remotes.json
 # Screenshots can show your real agent and project names
 *.jpg
 *.png
 !themes.jpg
 .claude/
+.wrangler/
 node_modules/
 # Unfinished ideas
 later/

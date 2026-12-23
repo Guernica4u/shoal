@@ -6,8 +6,6 @@
 body.emberhold{--glass:rgba(8,12,22,.91);--dim:#97a5bd;--line:rgba(200,215,240,.13);--hover:rgba(200,215,240,.1)}
 .emberhold{--opencode:#86e33f}
 body.voidwake{--glass:rgba(9,9,18,.91);--dim:#9da3bd;--line:rgba(210,212,240,.13);--hover:rgba(210,212,240,.1)}
-body.nightshift{--glass:rgba(8,10,20,.92);--dim:#99a4c2;--line:rgba(205,215,245,.13);--hover:rgba(205,215,245,.1)}
-.nightshift{--opencode:#1fc3e0}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#07130f;color:var(--ink)}
 #pond,#ink{position:fixed;inset:0;width:100%;height:100%;display:block}
@@ -104,8 +102,6 @@ time{font-variant-numeric:tabular-nums}
 #panel .talk .bad{margin-top:8px;color:#ff9d8c}
 #panel .talk .ok{margin-top:8px;color:#a9e0b8}
 .strikes{color:#ff5a45;font-weight:700;letter-spacing:1px;margin-left:7px}
-.wildwood{--opencode:#9fd6c4}
-body.wildwood{--glass:rgba(17,13,10,.92);--dim:#b3a794;--line:rgba(240,225,200,.13);--hover:rgba(240,225,200,.1)}
 
 /* Many agents failing at once, and the Friends panel */
 #outage{position:fixed;z-index:3;left:50%;top:64px;transform:translateX(-50%);width:max-content;max-width:min(620px,calc(100vw - 24px));display:flex;align-items:center;gap:8px;background:#8f1f14;color:#fff;border-radius:10px;padding:11px 12px 11px 16px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
@@ -119,11 +115,11 @@ body.wildwood{--glass:rgba(17,13,10,.92);--dim:#b3a794;--line:rgba(240,225,200,.
 .share input{display:block;width:100%;font:inherit;color:inherit;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 @media(max-width:820px){#outage,.open #outage{left:12px;right:12px;top:112px;transform:none;width:auto;max-width:none}}
 
-/* Minimal, and the Stats view that any theme can switch to */
-.minimal,body.stats{--claude:#d95926;--opencode:#199e70}
-body.minimal,body.stats{--ink:#eceef1;--dim:#989ca5;--glass:rgba(23,24,27,.96);--line:rgba(255,255,255,.09);--hover:rgba(255,255,255,.07);background:#111214}
-body.minimal::before,body.stats::before,.minimal #feed::before{display:none}
-.minimal .dot.on,.stats .dot.on{box-shadow:none}
+/* Minimal, Dials, and the Stats view that any theme can switch to */
+.minimal,.dials,body.stats{--claude:#d95926;--opencode:#199e70}
+body.minimal,body.dials,body.stats{--ink:#eceef1;--dim:#989ca5;--glass:rgba(23,24,27,.96);--line:rgba(255,255,255,.09);--hover:rgba(255,255,255,.07);background:#111214}
+body.minimal::before,body.dials::before,body.stats::before,.minimal #feed::before,.dials #feed::before{display:none}
+.minimal .dot.on,.dials .dot.on,.stats .dot.on{box-shadow:none}
 .stats #pond,.stats #ink,.stats #feed,.stats #zoom{display:none}
 #stats{position:fixed;inset:58px 0 0;overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.2) transparent}
 .open #stats{right:366px}
@@ -149,7 +145,15 @@ body.minimal::before,body.stats::before,.minimal #feed::before{display:none}
 #stats .who th:nth-child(1){width:42%}#stats .who th:nth-child(3){width:92px}#stats .who th:nth-child(4){width:64px}
 #stats .who .row{width:100%;margin:0 0 0 -8px;grid-template-columns:9px 1fr}
 #stats .who .row small,#stats .who .row time{display:none}
-.chart{position:relative;height:168px;margin:8px 0 0 34px}
+.chart{position:relative;height:190px;margin:8px 0 0 44px}
+.chart.steps{height:250px}
+.chart svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.area{fill:#6da7ec;opacity:.12}
+.line{fill:none;stroke:#6da7ec;stroke-width:2;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.pin{display:none;position:absolute;left:50%;width:10px;height:10px;margin:0 0 -5px -5px;border-radius:50%;background:#6da7ec;box-shadow:0 0 0 2px #111214}
+.col:hover .pin,.col:focus-visible .pin,.col:last-child .pin{display:block}
+.legend{display:flex;gap:18px;margin:0 0 16px;font-size:13px;color:#c6c9cf}
+.legend span{display:flex;align-items:center;gap:8px}
 .grid{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
 .grid span{position:absolute;right:100%;margin-right:10px;top:-10px;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
 .cols{position:absolute;inset:0;display:flex}
@@ -160,10 +164,23 @@ body.minimal::before,body.stats::before,.minimal #feed::before{display:none}
 .seg.claude{--c:var(--claude)}.seg.opencode{--c:var(--opencode)}
 .tip{display:none;position:absolute;z-index:3;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:#26282d;border-radius:7px;padding:8px 11px;white-space:nowrap;font-size:13px;pointer-events:none}
 .col:hover .tip,.col:focus-visible .tip{display:block}
-.col:nth-last-child(-n+2) .tip{left:auto;right:0;transform:none}
+.col.last .tip{left:auto;right:0;transform:none}
+.col.first .tip{left:0;transform:none}
 .tip b{display:block;font-weight:600}
+.tip small{display:block;color:var(--dim);font-size:12.5px}
 .tip span{display:flex;align-items:center;gap:7px}
-.ends{display:flex;justify-content:space-between;margin:7px 0 0 34px;font-size:12px;color:var(--dim)}
+.ticks{display:flex;margin:7px 0 0 44px;height:17px;font-size:12px;color:var(--dim)}
+.ticks span{flex:1;min-width:0;position:relative}
+.ticks i{position:absolute;left:50%;transform:translateX(-50%);font-style:normal;white-space:nowrap}
+.heat{display:grid;gap:3px}
+.heat>div{display:grid;grid-template-columns:240px 1fr 56px;gap:14px;align-items:center}
+.heat button{display:flex;align-items:center;gap:10px;min-width:0;padding:3px 8px;margin-left:-8px;text-align:left}
+.heat button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.heat b{font-weight:400;font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.cells{display:flex;gap:2px}
+.cells i{flex:1;height:22px;border-radius:3px;background:#191b1f}
+.cells i:hover{outline:1px solid #eceef1}
+.heat .ticks{margin-left:0}
 .bars{list-style:none;margin:0;padding:0;display:grid;gap:9px}
 .bars li{display:grid;grid-template-columns:148px 1fr;gap:14px;align-items:center}
 .bars span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -171,18 +188,31 @@ body.minimal::before,body.stats::before,.minimal #feed::before{display:none}
 .bars i{height:12px;min-width:2px;background:#8b8f97;border-radius:0 4px 4px 0;flex:0 0 auto}
 .bars b{font-weight:400;font-variant-numeric:tabular-nums;font-size:13px}
 .none{color:var(--dim);margin:0}
-@container(max-width:720px){.tiles{grid-template-columns:repeat(2,1fr)}.tiles dt{min-height:0}.pair{grid-template-columns:1fr}#stats .who th:nth-child(2),#stats .who td:nth-child(2){display:none}#stats .who th:nth-child(1){width:auto}}
+@container(max-width:720px){.heat>div{grid-template-columns:120px 1fr 44px;gap:8px}.steps+.ticks span:nth-child(8n) i,.heat .ticks span:nth-child(8n) i{display:none}.tiles{grid-template-columns:repeat(2,1fr)}.tiles dt{min-height:0}.pair{grid-template-columns:1fr}#stats .who th:nth-child(2),#stats .who td:nth-child(2){display:none}#stats .who th:nth-child(1){width:auto}}
 @media(max-width:820px){#stats{top:136px}.open #stats{right:0;bottom:55%}nav{left:10px;right:10px;gap:4px;justify-content:space-between}nav button,#themes{padding:6px 5px}#range{gap:0}nav{gap:0}}
+
+/* The watch page: a friend's browser, with no Shoal behind it */
+#watchTheme{font:inherit;color:inherit;background:var(--glass);border:1px solid var(--line);border-radius:7px;padding:5px 8px}
+#door{position:fixed;z-index:2;left:50%;top:44%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 32px));background:var(--glass);border-radius:12px;padding:24px 26px}
+#door[hidden]{display:none}
+#door h1{font-size:22px;font-weight:600;line-height:1.25;margin:0 0 8px;text-wrap:balance}
+#door p{margin:0;color:#c3d2ca}
+#door form{display:flex;gap:8px;margin-top:16px}
+#door input{flex:1;min-width:0;font:inherit;color:inherit;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+#door button{background:var(--ink);color:#0a1210;font-weight:600;padding:7px 14px}
+#door a{color:inherit}
+#door .more{padding:0;margin:16px 0 0;color:var(--dim)}
+[data-watch] #feed,body:has(#door:not([hidden])) #panel,body:has(#door:not([hidden])) #zoom{display:none}
 
 /* The Themes page */
 #worlds{position:fixed;inset:0;display:flex;background:#04070c}
 .world{position:relative;flex:1;overflow:hidden;color:var(--ink);text-decoration:none;transition:flex-grow .7s cubic-bezier(.2,.8,.2,1)}
 .world:hover,.world:focus-visible{flex-grow:1.35}
 .world:focus-visible{outline-offset:-4px}
-.world canvas{position:absolute;left:50%;top:0;width:26vw;height:100%;transform:translateX(-50%);opacity:0;transition:opacity 1.2s}
+.world canvas{position:absolute;left:50%;top:0;width:30vw;height:100%;transform:translateX(-50%);opacity:0;transition:opacity 1.2s}
 .world canvas.ready{opacity:1}
 .world::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 52%,rgba(3,6,11,.93) 84%)}
-.world>div{position:absolute;z-index:1;left:clamp(18px,1.8vw,36px);bottom:clamp(56px,9vh,92px);width:min(400px,calc(16.6vw - 34px))}
+.world>div{position:absolute;z-index:1;left:clamp(18px,1.8vw,36px);bottom:clamp(56px,9vh,92px);width:min(400px,calc(20vw - 40px))}
 .world h1{display:inline-block;margin:0;font-size:clamp(26px,2.5vw,50px);line-height:1;font-weight:600;letter-spacing:-.02em}
 .world small{margin-left:14px;font-size:14px;color:#a9bbb2}
 .world p{margin:12px 0 14px;font-size:16px;color:#d8e2dd;text-wrap:pretty}

@@ -2,7 +2,7 @@
 
 A live view of the coding agents running on your computer: Claude Code and OpenCode. Every session and every helper is its own little guy, joined to whoever sent it, showing what it is doing in plain English.
 
-![The six themes](themes.jpg)
+![The five themes](themes.jpg)
 
 ## Start it
 
@@ -15,22 +15,27 @@ It has mostly been used on Windows.
 
 ## What it does
 
-- **Six themes:** a koi pond, a frozen kingdom, a space fleet, a rainy city, a forest of animals, and plain dots. There is also a Stats view.
+- **Five themes:** a koi pond, a frozen kingdom, a space fleet, plain dots, and dots that are little clocks.
+- **Stats:** graphs of what your agents did in the last 10 minutes, day or week.
 - **Moving dots are real:** each one is a step a helper just took.
 - **Talk back (OpenCode only):** send a message, stop an agent, or get mad at it. Three strikes and you can replace a helper with a fresh one.
 - **Outage alert:** if several agents fail within seconds, it says so and shows the error.
 
+## Agents on another computer
+
+Shoal can also show OpenCode agents on a computer you can reach with an ssh key. It only watches them. That computer needs `python3`. Put its address in `remotes.json`, which git ignores:
+
+    [{ "name": "Laptop", "host": "me@192.168.1.20", "key": "~/.ssh/id_ed25519" }]
+
 ## Friends mode
 
-See your agents and your friends' agents on one board. It is off until you turn it on, under **Friends**.
+Share your board with friends. It is off until you turn it on, under **Friends**: pick a name, start sharing, and send the invite link. Friends open it in a browser and watch, with nothing to install. If they run Shoal too, they can paste the link there and put their own agents on the board.
+
+There is no public list of rooms. Anyone with the link can watch or join, so only send it to friends. Each time you start your own room you get a new link.
 
 Friends see your name, your project names, how many agents you have and roughly what each is doing. They never see agent names, messages, file names, commands or code, and they can't control anything.
 
-It needs a relay, a small meeting point you all can reach:
-
-    PORT=8080 HOST=0.0.0.0 node relay.mjs
-
-Put it behind https. One person enters its address to start a room and sends the others the invite link. The relay keeps everything in memory for 45 seconds and writes nothing to disk.
+The relay that connects people is in `relay/`. It is a small Cloudflare Worker that fits the free plan. It keeps summaries in memory only and forgets them after 45 seconds of silence. To run your own, use `npx wrangler deploy` in that folder.
 
 ## Privacy
 

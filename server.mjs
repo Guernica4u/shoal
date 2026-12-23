@@ -8,23 +8,27 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { claudeSource } from './sources/claude.mjs';
 import { opencodeSource } from './sources/opencode.mjs';
+import { remoteSources } from './sources/remote.mjs';
 import { controls, reasons } from './control.mjs';
 import { friends } from './friends.mjs';
+import { history } from './history.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 let PORT = Number(process.env.PORT) || 4790;
 const HOME = process.env.USERPROFILE || process.env.HOME;
 const APPDATA = process.env.APPDATA || path.join(HOME, 'AppData', 'Roaming');
 
-const sources = [
-  claudeSource(process.env.CLAUDE_CONFIG_DIR || path.join(HOME, '.claude')),
-  opencodeSource('opencode', path.join(HOME, '.local', 'share', 'opencode', 'opencode.db')),
-];
+const CLAUDE = process.env.CLAUDE_CONFIG_DIR || path.join(HOME, '.claude'), OPENCODE = path.join(HOME, '.local', 'share', 'opencode', 'opencode.db');
+const remotes = remoteSources(path.join(HERE, 'remotes.json'), HOME), sources = [claudeSource(CLAUDE), opencodeSource('opencode', OPENCODE), ...remotes];
+const owner = id => sources.find(s => id.startsWith(s.prefix || s.tool + ':'));
+const past = history({ claude: CLAUDE, opencode: OPENCODE });
+
+const withRemotes = p => p.ready ? { ...p, rows: p.rows.concat(remotes.flatMap(r => r.rows())) } : p;
 
 let agents = [];
 const control = controls({
   home: HOME, appdata: APPDATA, file: path.join(HERE, 'strikes.json'),
-  find: id => agents.find(a => a.id === id), job: id => sources.find(s => id.startsWith(s.tool + ':'))?.job?.(id),
+  find: id => agents.find(a => a.id === id), job: id => owner(id)?.job?.(id),
 });
 const pals = friends(path.join(HERE, 'friends.json'));
 
@@ -80,13 +84,13 @@ async function readFeed() {
 
 async function tick() {
   const results = await Promise.all(sources.map(async s => {
-    try { return { tool: s.tool, ok: true, agents: await s.list() }; }
-    catch (e) { return { tool: s.tool, ok: false, error: e.message, agents: [] }; }
+    try { return { tool: s.tool, place: s.place, ok: s.ok ?? true, agents: await s.list() }; }
+    catch (e) { return { tool: s.tool, place: s.place, ok: false, error: e.message, agents: [] }; }
   }));
   agents = control.mark(markParents(results.flatMap(r => r.agents)));
   const next = JSON.stringify({
     agents: agents.concat(pals.agents()), reasons, outage: outage(agents), friends: pals.state(),
-    sources: results.map(({ tool, ok, error }) => ({ tool, ok, error })),
+    sources: results.map(({ tool, place, ok, error }) => ({ tool, place, ok, error })),
   });
   if (next !== snapshot) {
     snapshot = next;
@@ -102,9 +106,9 @@ async function loop() {
 }
 
 const JS = 'text/javascript', FILES = {
-  '/': ['themes.html', 'text/html'], '/shoal': ['index.html', 'text/html'], '/emberhold': ['index.html', 'text/html'], '/voidwake': ['index.html', 'text/html'], '/wildwood': ['index.html', 'text/html'], '/minimal': ['index.html', 'text/html'], '/nightshift': ['index.html', 'text/html'],
+  '/': ['themes.html', 'text/html'], ...Object.fromEntries(['shoal', 'emberhold', 'voidwake', 'minimal', 'dials'].map(n => ['/' + n, ['index.html', 'text/html']])),
   '/style.css': ['style.css', 'text/css'],
-  ...Object.fromEntries(['app', 'gl', 'themes', 'picker', 'place', 'pond', 'shaders', 'model', 'emberhold', 'emberhold-models', 'voidwake', 'voidwake-models', 'minimal', 'stats', 'nightshift', 'nightshift-models', 'wildwood', 'talk', 'share'].map(n => [`/${n}.js`, [`${n}.js`, JS]])),
+  ...Object.fromEntries(['app', 'gl', 'themes', 'picker', 'place', 'pond', 'shaders', 'model', 'emberhold', 'emberhold-models', 'voidwake', 'voidwake-models', 'minimal', 'dials', 'stats', 'talk', 'share', 'room', 'watch'].map(n => [`/${n}.js`, [`${n}.js`, JS]])),
 };
 
 // Reads a small JSON body, or null if it is not one.
@@ -123,7 +127,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/agent') {
     const id = url.searchParams.get('id') || '';
     let detail = null;
-    try { detail = await sources.find(s => id.startsWith(s.tool + ':'))?.detail(id); }
+    try { detail = await owner(id)?.detail(id); }
     catch (e) { console.error(e); }
     res.writeHead(detail ? 200 : 404, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     return res.end(JSON.stringify(detail || {}));
@@ -137,6 +141,8 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     return res.end(JSON.stringify(out));
   }
+  if (url.pathname === '/api/history') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(withRemotes(past()))); }
+  if (/^\/(nightshift|wildwood)$/.test(url.pathname)) return res.writeHead(302, { location: '/' }).end(); // old bookmarks
   if (url.pathname === '/api/hello') return res.end('shoal');
   const file = FILES[url.pathname];
   if (!file) return res.writeHead(404).end();

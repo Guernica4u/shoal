@@ -40,6 +40,7 @@ export function controls({ home, appdata, file, find, job }) {
   async function act({ id, do: what, text = '', reason }) {
     const a = find(id), tool = a?.tool, sid = a?.id.slice(tool.length + 1);
     if (!a) throw new Error('That agent is not on the board any more.');
+    if (a.place) throw new Error(`That agent is on the ${a.place}. Shoal can only watch it.`);
     if (!CLI[tool] || !/^ses_\w+$/.test(sid)) throw new Error('Shoal can only talk to OpenCode agents.');
     text = String(text).trim().slice(0, 6000);
 

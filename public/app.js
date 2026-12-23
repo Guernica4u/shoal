@@ -4,9 +4,12 @@ import { planner } from './place.js';
 import { drawStats } from './stats.js';
 import { talkBox, crosses } from './talk.js';
 import { sharePanel } from './share.js';
+import { watchRoom } from './watch.js';
 
 // The address decides the world: /shoal, /emberhold
-const theme = themes.find(t => location.pathname === '/' + t.id) || themes[0];
+// On the watch page there is no Shoal behind it: friends' summaries come from a room, and the theme is remembered.
+const WATCH = 'watch' in document.body.dataset;
+const theme = themes.find(t => WATCH ? t.id === (localStorage.watchTheme || 'dials') : location.pathname === '/' + t.id) || themes[0];
 document.body.classList.add(theme.id);
 
 const TOOLS = { claude: 'Claude Code', opencode: 'OpenCode' };
@@ -25,7 +28,7 @@ const FONT = getComputedStyle(document.documentElement).fontFamily;
 let W = 0, H = 0, dpr = 1, pond = null;
 let data = { agents: [], sources: [] }, connected = false;
 let range = localStorage.range || 'today', spotlight = null;
-let stats = localStorage.stats === 'on'; // plain numbers instead of the visuals
+let stats = !WATCH && localStorage.stats === 'on'; // plain numbers instead of the visuals
 let hovered = null, selected = null, view = !stats && innerWidth > 1100 && localStorage.list !== 'off' ? 'list' : null; // null | 'list' | 'agent' | 'friends'
 let shown = new Map(), slots = new Map(), areas = [], packedFor = '', scale = 1;
 const tags = new Map(), sparks = [];
@@ -113,7 +116,7 @@ function layout(anew) {
     const [x, y] = slot.x == null ? slot.path(0) : [slot.x, slot.y];
     return {
       x, y, up, act: a.act, wait: a.state === 'wait', fresh: Date.now() - a.updated < FRESH,
-      id: a.id, parent: a.parent, kind: KIND[a.tool], hot: a.id === selected, strikes: a.strikes || 0, sorry: Date.now() - (a.scolded || 0) < 90e3, busy: BUSY[a.act] || 0,
+      id: a.id, parent: a.parent, kind: KIND[a.tool], hot: a.id === selected, failed: a.failed, strikes: a.strikes || 0, sorry: Date.now() - (a.scolded || 0) < 90e3, busy: BUSY[a.act] || 0,
       path: slot ? (a.state === 'wait' && slot.x ? t => [slot.x + Math.cos(t * 0.3 + seed * 9) * 30 * k, slot.y + Math.sin(t * 0.3 + seed * 9) * 20 * k] : slot.path) : null,
       length: (up ? (a.parent ? 92 : 150) : a.parent ? 34 : 62) * Math.max(0.42, k),
       depth: up ? 0 : a.id === selected || spotlight === a.tool ? 0.2 : Date.now() - a.updated < FRESH ? 0.34 : 0.56,
@@ -288,7 +291,7 @@ function frame(ms) {
 
 /* ---------- live feed and activity chart ---------- */
 function onFeed(items) {
-  const first = !feed.length;
+  const first = !feed.length; pond.log?.(items, first);
   feed = feed.concat(items).filter(e => Date.now() - e.t < 10 * MIN);
   if (!first && !stats) items.slice(-24).forEach((e, i) => {
     const a = shown.get(e.id), f = pond.fish.get(e.id); if (!a || !f) return;
@@ -315,21 +318,28 @@ function drawFeed() {
 
 /* ---------- plain numbers ---------- */
 function paintStats() {
-  if (stats) drawStats($('#stats'), { agents: data.agents.filter(a => !a.friend && inRange(a) && (!spotlight || a.tool === spotlight)), feed, range, tools: TOOLS, el, row, awake, timer });
+  if (stats) drawStats($('#stats'), { agents: data.agents.filter(a => !a.friend && inRange(a) && (!spotlight || a.tool === spotlight)), feed, range, past, pick: select, tools: TOOLS, el, row, awake, timer });
+}
+// Hourly counts for the longer ranges, asked for only while Stats is open.
+let past = null, asking = false;
+async function askPast() {
+  if (!stats || range === 'now' || asking) return; asking = true;
+  try { const r = await fetch('/api/history'); if (r.ok) past = await r.json(); } catch {} // the notice already says the connection dropped
+  asking = false; paintStats(); if (!past?.ready) setTimeout(askPast, 2000);
 }
 function setStats(on) {
   stats = on; localStorage.stats = on ? 'on' : 'off';
   document.body.classList.toggle('stats', on); $('#stats').hidden = !on; $('#statsBtn').setAttribute('aria-pressed', on);
   // The numbers get the whole window; going back restores the list if it was open.
   if (on && view) show(null, true); else if (!on && !view && innerWidth > 1100 && localStorage.list !== 'off') show('list', true);
-  drawFeed();
+  drawFeed(); askPast();
 }
 
 /* ---------- controls ---------- */
 const dot = a => { const d = el('i', { className: `dot ${a.tool} ${a.state === 'wait' ? 'wait' : awake(a) ? 'on' : a.failed ? 'failed' : ''}` }); return d; };
 
 function drawHeader() {
-  const mine = data.agents.filter(a => !a.friend), live = mine.filter(awake), theirs = data.agents.filter(a => a.friend && awake(a)).length, waiting = live.filter(a => a.state === 'wait');
+  const mine = data.agents.filter(a => WATCH || !a.friend), live = mine.filter(awake), theirs = WATCH ? 0 : data.agents.filter(a => a.friend && awake(a)).length, waiting = live.filter(a => a.state === 'wait');
   const shownResting = mine.filter(a => !awake(a) && inRange(a)).length;
   $('#tools').replaceChildren(...Object.entries(TOOLS).map(([tool, name]) => {
     const n = live.filter(a => a.tool === tool).length;
@@ -340,9 +350,9 @@ function drawHeader() {
     b.onclick = () => { spotlight = spotlight === tool ? null : tool; layout(); drawHeader(); drawFeed(); if (view === 'list') drawList(); };
     return b;
   }));
-  const text = live.length ? `${live.length - waiting.length} working, ${shownResting} resting` : `Everyone's resting. Start an agent and it will surface here.`;
+  const text = live.length ? `${live.length - waiting.length} working, ${shownResting} resting` : WATCH ? data.agents.length ? "Everyone's resting." : '' : `Everyone's resting. Start an agent and it will surface here.`;
   const sum = $('#summary');
-  sum.replaceChildren(text + (theirs ? `, plus ${theirs} from friends` : ''));
+  sum.replaceChildren(text + (theirs ? `, plus ${theirs} from friends` : '') + data.sources.filter(s => s.place && !s.ok).map(s => `, can't reach the ${s.place}`).join(''));
   if (waiting.length) sum.append(el('button', { textContent: waiting.length === 1 ? '1 needs you' : `${waiting.length} need you`, onclick: () => select(waiting[0].id) }));
   document.title = waiting.length ? `(${waiting.length}) needs you · ${theme.name}` : live.length ? `${live.length} working · ${theme.name}` : theme.name;
   for (const b of document.querySelectorAll('#range button')) b.setAttribute('aria-pressed', b.dataset.range === range);
@@ -356,9 +366,9 @@ function drawHeader() {
     box.replaceChildren(el('div', {}, el('strong', { textContent: `${o.n} agents broke at ${new Date(o.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, ${o.secs === 1 ? 'all at once' : `within ${o.secs} seconds`}` }), el('p', { textContent: o.why ? `They are not resting. The error: ${o.why}` : 'They are not resting. Something stopped them all.' })),
       el('button', { textContent: 'Show one', onclick: () => select(o.id) }), el('button', { textContent: 'Hide', onclick: () => { localStorage.outageSeen = key; box.hidden = true; } }));
   }
-  const broken = data.sources.filter(s => !s.ok).map(s => TOOLS[s.tool]);
+  const broken = data.sources.filter(s => !s.ok && !s.place).map(s => TOOLS[s.tool]);
   const notice = $('#notice');
-  notice.hidden = connected && !broken.length;
+  notice.hidden = WATCH || connected && !broken.length;
   notice.textContent = !connected ? 'Lost touch with Shoal. Start it again and this page will reconnect.' : `Can't read ${broken.join(' or ')} right now. Trying again every second.`;
 }
 
@@ -563,7 +573,7 @@ addEventListener('keydown', e => {
 $('#listBtn').onclick = () => show(view === 'list' ? null : 'list');
 $('#friendsBtn').onclick = () => show(view === 'friends' ? null : 'friends');
 $('#statsBtn').onclick = () => setStats(!stats);
-$('#range').onclick = e => { if (e.target.dataset.range) { range = localStorage.range = e.target.dataset.range; layout(true); drawHeader(); paintStats(); if (view === 'list') drawList(); } };
+$('#range').onclick = e => { if (e.target.dataset.range) { range = localStorage.range = e.target.dataset.range; layout(true); drawHeader(); paintStats(); askPast(); if (view === 'list') drawList(); } };
 
 function resize() {
   W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
@@ -581,12 +591,14 @@ try {
   $('#pond').addEventListener('webglcontextlost', () => location.reload());
   addEventListener('resize', resize);
   resize(); setStats(stats);
-  const stream = new EventSource('/api/stream');
+  if (WATCH) watchRoom({ el, themes, theme, onData: d => { connected = true; data = d; refresh(); } });
+  const stream = WATCH ? {} : new EventSource('/api/stream');
   stream.onopen = () => { feed = []; };
   stream.onmessage = e => { connected = true; data = JSON.parse(e.data); refresh(); };
-  stream.addEventListener('feed', e => onFeed(JSON.parse(e.data)));
+  if (!WATCH) stream.addEventListener('feed', e => onFeed(JSON.parse(e.data)));
   setInterval(() => { for (const n of document.querySelectorAll('[data-since]')) n.textContent = span(+n.dataset.since); }, 1000);
   setInterval(drawFeed, 5000);
+  setInterval(askPast, 60e3);
   stream.onerror = () => { connected = false; drawHeader(); };
   setInterval(refresh, 30e3); // keeps "5 min ago" honest and lets finished agents sink
   requestAnimationFrame(frame);

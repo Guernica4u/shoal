@@ -26,7 +26,9 @@ for (const t of themes) {
     el('div', {}, el('h1', { textContent: t.name }), t.say && el('small', { textContent: t.say }), el('p', { textContent: t.about }),
       el('ul', {}, ...t.who.map((w, i) => el('li', {}, el('i', { className: 'dot on ' + TOOLS[i] }), `${w}: ${LABEL[i]}`)))));
   canvas.setAttribute('aria-hidden', 'true'); box.append(card);
-  t.load(canvas).then(world => { const v = { t, world, canvas, card, look: 0 }; live.push(v); fit(v); }).catch(e => { console.error(e); card.classList.add('off'); });
+  t.load(canvas).then(world => { const v = { t, world, canvas, card, look: 0 }; live.push(v); fit(v);
+    // Made-up steps for the made-up crew, so the clocks have something on them.
+    world.log?.(['a', 'a1', 'a2', 'a3', 'b', 'b1', 'c', 'c1'].flatMap(id => Array.from({ length: 14 + seedOf(id) * 26 | 0 }, (_, i) => ({ id, t: Date.now() - (seedOf(id + i) ** 1.4) * 590e3 })))); }).catch(e => { console.error(e); card.classList.add('off'); });
   card.onpointerenter = card.onfocus = () => { for (const v of live) v.hot = v.card === card; box.dataset.hot = t.id; };
   card.onpointerleave = card.onblur = () => { for (const v of live) v.hot = false; delete box.dataset.hot; };
 }
@@ -48,7 +50,7 @@ requestAnimationFrame(function frame(ms) {
     // Lean in slightly on the one being pointed at.
     v.look += ((v.hot && !calm.matches ? 1 : 0) - v.look) * (1 - Math.exp(-dt * 4));
     const z = 1 + v.look * 0.12; Object.assign(v.world.cam, { z, x: v.W / 2 * (1 - 1 / z), y: v.H * 0.4 * (1 - 1 / z) });
-    if (act) { const who = ['a1', 'a2', 'a3', 'b1', 'c1', 'a', 'c'][Math.random() * 7 | 0]; const f = v.world.fish.get(who); if (v.world.pulse) v.world.pulse(who); else if (f) v.world.ripple(f.x, f.y, 0.8); }
+    if (act) { const who = ['a1', 'a2', 'a3', 'b1', 'c1', 'a', 'c'][Math.random() * 7 | 0]; const f = v.world.fish.get(who); v.world.log?.([{ id: who, t: Date.now() }]); if (v.world.pulse) v.world.pulse(who); else if (f) v.world.ripple(f.x, f.y, 0.8); }
     v.world.step(calm.matches ? dt * 0.15 : dt); v.world.draw();
   }
 });

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shoal</title>
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src wss: ws://localhost:* ws://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23081a18'/%3E%3Cpath d='M16 4c5 4 5 11 1.500 17l4 7-5.500-2.500L10.500 28l4-7C11 15 11 8 16 4z' fill='%23ff8a3c'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="public/style.css">
+</head>
+<body data-watch>
+<canvas id="pond" aria-hidden="true"></canvas>
+<canvas id="ink" aria-hidden="true"></canvas>
+<header>
+  <div id="tools" role="group" aria-label="Spotlight a tool"></div>
+  <p id="summary" aria-live="polite"></p>
+</header>
+<nav aria-label="View">
+  <select id="watchTheme" aria-label="Theme"></select>
+  <div id="range" role="group" aria-label="Which sessions to show">
+    <button data-range="now">Now</button><button data-range="today">Today</button><button data-range="all">Everything</button>
+  </div>
+  <button id="listBtn" aria-expanded="false" aria-controls="panel">List</button>
+  <button hidden id="friendsBtn" aria-expanded="false" aria-controls="panel">Friends</button>
+  <button hidden id="statsBtn" aria-pressed="false" title="Graphs of what your agents have been doing">Stats</button>
+</nav>
+<main id="stats" aria-label="Stats" hidden></main>
+<section id="feed" aria-label="Live activity"><ol></ol><canvas id="chart" aria-hidden="true"></canvas><p id="rate"></p></section>
+<div id="zoom" role="group" aria-label="Zoom"><button id="zoomOut" aria-label="Zoom out">−</button><button id="fit" title="Fit everything" aria-label="Fit everything">100%</button><button id="zoomIn" aria-label="Zoom in">+</button></div>
+<div id="outage" role="alert" hidden></div>
+<p id="notice" role="status" hidden></p>
+<section id="door" aria-live="polite" hidden></section>
+<aside id="panel" hidden></aside>
+<script type="module" src="public/app.js"></script>
+</body>
+</html>
