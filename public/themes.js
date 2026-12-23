@@ -7,8 +7,8 @@ export const themes = [
     who: ['Wizards', 'Orcs'], tint: { opencode: ['#a6ee62', '#7fe03a'] }, load: async c => new (await import('./emberhold.js')).Emberhold(c) },
   { id: 'voidwake', sign: '#a9b4d8', name: 'Voidwake', say: '', about: 'A fleet above a sleeping planet. Sessions are capital ships, helpers fly out to work the asteroids, and finished ones drift with their lights off.',
     who: ['Sunlances', 'Carriers'], load: async c => new (await import('./voidwake.js')).Voidwake(c) },
-  { id: 'minimal', sign: '#8b8f97', chip: 'rgba(23,24,27,.94)', name: 'Minimal', say: '', about: 'Just dots and lines. Big dots are sessions, small dots are helpers, faint ones are finished.',
+  { id: 'titanforge', sign: '#a9bfe6', name: 'Titanforge', say: '', about: 'Giants raise one huge castle in the snow, and each project is a part of it. The Claude overseer clubs whoever it tells off. Hold the mouse on an orc giant to send the club yourself.',
+    who: ['Men giants', 'Orc giants'], tint: { opencode: ['#a6ee62', '#7fe03a'] }, load: async c => new (await import('./titanforge.js')).Titanforge(c) },
+  { id: 'minimal', sign: '#8f95a1', chip: 'rgba(25,28,34,.95)', name: 'Minimal', say: '', about: 'No scenery. Everyone is a ten-minute clock: each step leaves a mark, the icon shows what they are doing, and busier wires are thicker.',
     who: ['Orange', 'Green'], tint: { claude: ['#d3d5da', '#d95926'], opencode: ['#d3d5da', '#199e70'] }, load: async c => new (await import('./minimal.js')).Minimal(c) },
-  { id: 'dials', sign: '#8f95a1', chip: 'rgba(25,28,34,.95)', name: 'Dials', say: '', about: 'Minimal with more to read. Everyone is a ten-minute clock: each step leaves a mark, the icon shows what they are doing, and busier wires are thicker.',
-    who: ['Orange', 'Green'], tint: { claude: ['#d3d5da', '#d95926'], opencode: ['#d3d5da', '#199e70'] }, load: async c => new (await import('./dials.js')).Dials(c) },
 ];

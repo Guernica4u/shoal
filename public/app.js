@@ -2,20 +2,20 @@ import { TAU, seedOf } from './gl.js';
 import { themes } from './themes.js';
 import { planner } from './place.js';
 import { drawStats } from './stats.js';
-import { talkBox, crosses } from './talk.js';
+import { talkBox, crosses, getMad } from './talk.js';
 import { sharePanel } from './share.js';
 import { watchRoom } from './watch.js';
 
 // The address decides the world: /shoal, /emberhold
 // On the watch page there is no Shoal behind it: friends' summaries come from a room, and the theme is remembered.
 const WATCH = 'watch' in document.body.dataset;
-const theme = themes.find(t => WATCH ? t.id === (localStorage.watchTheme || 'dials') : location.pathname === '/' + t.id) || themes[0];
+const theme = themes.find(t => WATCH ? t.id === (localStorage.watchTheme || 'minimal') : location.pathname === '/' + t.id) || themes[0];
 document.body.classList.add(theme.id);
 
 const TOOLS = { claude: 'Claude Code', opencode: 'OpenCode' };
 const KIND = { claude: 0, opencode: 1 };
 const TINT = { claude: '#ffa866', opencode: '#e6ebdf' };
-const AMBER = '#ffc53d';
+const AMBER = '#ffc53d', PLACE = '#9bd2ff'; // PLACE marks agents on another computer
 const MIN = 60e3, FRESH = 10 * MIN, DAY = 1440 * MIN;
 const BUSY = { run: 2.2, edit: 1.6, web: 1.2, search: 1.2, read: 0.6, write: 0.8, delegate: 0.2, think: 0 };
 const COLOR = { claude: '#ff8a3c', opencode: '#e9efe4' };
@@ -78,6 +78,11 @@ function layout(anew) {
     if (!families.has(root.id)) families.set(root.id, { root, kids: [] });
     if (a !== root) families.get(root.id).kids.push(a);
   }
+  if (pond?.arrange) {
+    // A world with a fixed shape places everyone itself.
+    const key = [W, H, room, range].join(); ({ slots, areas } = pond.arrange(families, data.agents, { usable: room, W, H, top: W > 820 ? 56 : 112, anew: key !== packedFor })); packedFor = key;
+    return place();
+  }
   const live = [...families.values()].filter(f => awake(f.root) || f.kids.some(awake)), byProject = new Map();
   for (const f of families.values()) if (!live.includes(f)) { const p = f.root.project; byProject.has(p) ? byProject.get(p).push(f) : byProject.set(p, [f]); }
   // With lots of projects, one-off sessions share a spot instead of each needing a name on the water.
@@ -109,13 +114,16 @@ function layout(anew) {
       }
     }
   }
+  place();
+}
+function place() {
   // Anyone the window has no room for stays in the list only.
   if (pond) pond.room = room;
   pond?.set([...shown.values()].filter(a => slots.has(a.id)).map(a => {
     const up = awake(a), slot = slots.get(a.id), seed = seedOf(a.id), k = slot?.k || 0.5;
     const [x, y] = slot.x == null ? slot.path(0) : [slot.x, slot.y];
     return {
-      x, y, up, act: a.act, wait: a.state === 'wait', fresh: Date.now() - a.updated < FRESH,
+      x, y, up, size: slot.size, boss: slot.boss, part: slot.part, act: a.act, wait: a.state === 'wait', fresh: Date.now() - a.updated < FRESH,
       id: a.id, parent: a.parent, kind: KIND[a.tool], hot: a.id === selected, failed: a.failed, strikes: a.strikes || 0, sorry: Date.now() - (a.scolded || 0) < 90e3, busy: BUSY[a.act] || 0,
       path: slot ? (a.state === 'wait' && slot.x ? t => [slot.x + Math.cos(t * 0.3 + seed * 9) * 30 * k, slot.y + Math.sin(t * 0.3 + seed * 9) * 20 * k] : slot.path) : null,
       length: (up ? (a.parent ? 92 : 150) : a.parent ? 34 : 62) * Math.max(0.42, k),
@@ -158,7 +166,7 @@ function label(a, f, strong, dt) {
   const bold = `600 ${big ? 15 : 13}px ${FONT}`, plain = `12.5px ${FONT}`, lh = big ? 18 : 16;
   const name = wrap(a.title, bold, Math.min(big ? 210 : 150, room / 2 - 16), 2), note = strong && !up ? resting(a) : '';
   g.font = plain;
-  const nw = Math.max(name.w, note ? g.measureText(note).width : 0), nh = name.rows.length * lh + (note ? 16 : 0);
+  const nw = Math.max(name.w, note ? g.measureText(note).width : 0, a.place ? g.measureText(a.place).width : 0), nh = name.rows.length * lh + (a.place ? 16 : 0) + (note ? 16 : 0);
   const nx = home() ? Math.max(nw / 2 + 10, Math.min(room - nw / 2 - 10, tag.x)) : tag.x, ny = tag.y + tag.d;
   const nb = [nx - nw / 2 - 3, ny - 1, nx + nw / 2 + 3, ny + nh + 1], okName = strong || clear(nb);
   tag.name += ((okName ? 1 : 0) - tag.name) * e; if (okName) taken.push(nb);
@@ -168,6 +176,7 @@ function label(a, f, strong, dt) {
     let y = ny; g.font = bold; g.strokeStyle = 'rgba(2,10,10,.8)'; g.lineWidth = 4;
     for (const l of name.rows) { if (!strong) g.strokeText(l, nx, y); g.fillStyle = alarm ? AMBER : up || strong ? '#f5f8f3' : '#b4c2c4'; g.fillText(l, nx, y); y += lh; }
     if (a.strikes) { g.font = bold; const sx = nx + g.measureText(name.rows.at(-1)).width / 2 + 9; g.font = `700 13px ${FONT}`; g.textAlign = 'left'; g.strokeText('✕'.repeat(a.strikes), sx, y - lh); g.fillStyle = '#ff5a45'; g.fillText('✕'.repeat(a.strikes), sx, y - lh); g.textAlign = 'center'; }
+    if (a.place) { g.font = plain; if (!strong) g.strokeText(a.place, nx, y); g.fillStyle = PLACE; g.fillText(a.place, nx, y); y += 16; }
     if (note) { g.font = plain; g.fillStyle = '#a9bbb2'; g.fillText(note, nx, y); }
   }
   if (!up) return null;
@@ -190,6 +199,32 @@ function label(a, f, strong, dt) {
     doing.rows.forEach((l, i) => g.fillText(l, cx - w / 2 + 9, cy + 5 + i * 16));
     if (clock) { g.textAlign = 'right'; g.fillStyle = '#8fa79d'; g.fillText(clock, cx + w / 2 - 9, cy + 5); }
   };
+}
+
+// How far a project is: its name, a bar and the real count behind it.
+function progress(s, z) {
+  const [x, y] = pond.toScreen(s.x, s.y); if (x < -100 || x > W + 100 || y < -40 || y > H + 40) return;
+  const { rows: [name], w } = wrap(s.name, `600 13px ${FONT}`, W > 820 ? 128 : 84, 1), pct = s.done == null ? '' : `${Math.floor(s.done * 100)}%`; g.font = `12px ${FONT}`;
+  const small = W <= 820 || H < 640, note = small ? pct || s.note : s.note, nw = g.measureText(note).width, pw = pct && !small ? g.measureText(pct).width + 10 : 0, bw = Math.max(small ? 60 : 96, w + pw, nw), bh = small ? 34 : 43, l = x - bw / 2, t = y - bh / 2;
+  taken.push([l - 9, t - 6, l + bw + 9, t + bh + 5]);
+  g.globalAlpha = s.live ? 1 : 0.72; g.fillStyle = 'rgba(10,13,17,.88)'; g.beginPath(); g.roundRect(l - 8, t - 5, bw + 16, bh + 9, 5); g.fill();
+  g.textBaseline = 'top'; g.textAlign = 'left'; g.font = `600 13px ${FONT}`; g.fillStyle = s.live ? '#eef2f6' : '#b6c0ca'; g.fillText(name, l, t);
+  if (pw) { g.textAlign = 'right'; g.font = `600 12px ${FONT}`; g.fillText(pct, l + bw, t + 1); g.textAlign = 'left'; }
+  let v = t + 19; if (s.done != null && !small) { g.fillStyle = 'rgba(205,218,232,.17)'; g.fillRect(l, v, bw, 4); g.fillStyle = s.live ? '#eef2f6' : '#93a0ac'; g.fillRect(l, v, bw * s.done, 4); v += 9; }
+  g.font = `12px ${FONT}`; g.fillStyle = '#9eabb7'; g.fillText(note, l, v); g.globalAlpha = 1;
+}
+
+// A little laptop beside every agent that runs on another computer.
+function laptops(z) {
+  g.lineWidth = 1.4; g.lineJoin = 'round'; g.strokeStyle = PLACE;
+  for (const a of shown.values()) {
+    const f = a.place && pond.fish.get(a.id); if (!f) continue;
+    const [mx, my] = pond.toScreen(...pond.at(f)), r = pond.reach(f)[1] * z * 0.7, x = mx + r + 10, y = my + r + 2;
+    g.globalAlpha = f.alpha * (spotlight && a.tool !== spotlight ? 0.25 : 1);
+    g.fillStyle = '#0b1420'; g.beginPath(); g.roundRect(x - 8, y - 6.5, 16, 12.5, 3); g.fill();
+    g.beginPath(); g.roundRect(x - 3.5, y - 4, 7, 5, 1); g.moveTo(x - 5.5, y + 3.5); g.lineTo(x + 5.5, y + 3.5); g.stroke();
+  }
+  g.globalAlpha = 1;
 }
 
 // Curved wire between two fish. Returns a function giving the point at 0..1 along it.
@@ -247,14 +282,17 @@ function overlay(dt, now) {
 
   // Project names sit in the water behind everything.
   g.textAlign = 'center'; g.textBaseline = 'top'; g.font = `600 14px ${FONT}`;
-  if (z > 0.62) for (const s of areas) { const [x, y] = pond.toScreen(s.x, s.y); if (y < 46 || x > edge() - 40) continue; g.globalAlpha = s.live ? 0.8 : 0.62; g.strokeStyle = 'rgba(2,10,10,.7)'; g.lineWidth = 4; g.strokeText(s.name, x, y); g.fillStyle = theme.sign; g.fillText(s.name, x, y); }
+  if (z > 0.62) for (const s of areas) { if (s.part) continue; const [x, y] = pond.toScreen(s.x, s.y); if (y < 46 || x > edge() - 40) continue; g.globalAlpha = s.live ? 0.8 : 0.62; g.strokeStyle = 'rgba(2,10,10,.7)'; g.lineWidth = 4; g.strokeText(s.name, x, y); g.fillStyle = theme.sign; g.fillText(s.name, x, y); }
 
   // Some worlds draw their own wires, sparks and rings in the scene itself.
   if (!pond.pulse) wiresAndRings(dt, now, z, fa, related);
 
+  laptops(z);
+
   const ff = pond.fish.get(focus);
   // Text keeps clear of the header, the open panel, the zoom buttons and the feed.
   taken = [[0, -999, W, W > 820 ? 50 : 92], [edge() - 150, H - 56, W, H]]; if (edge() < W) taken.push([edge() - 6, 0, W, H]); if (wide()) taken.push([0, H - 275, 344, H]);
+  for (const s of areas) if (s.part) progress(s, z);
   const chips = [];
   if (fa && ff) {
     const [x, y] = pond.toScreen(...pond.at(ff)), r = pond.ring(ff) * z; g.strokeStyle = '#f5f8f3'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(x, y, r, r * (pond.flat || 1), 0, 0, TAU); g.stroke();
@@ -267,9 +305,14 @@ function overlay(dt, now) {
     g.globalAlpha = 1;
   }
   for (const draw of chips) draw?.();
+  if (pond.shout?.text) { // what the overseer is really saying
+    const { text, a, hard } = pond.shout, [x, y] = pond.toScreen(pond.shout.x, pond.shout.y), font = `600 13px ${FONT}`, { rows, w } = wrap(text, font, 250, 2), h = rows.length * 17 + 11, l = Math.max(8, Math.min(edge() - w - 30, x - w / 2 - 11)), top = Math.max(52, Math.min(H - h - 10, y - h - 6));
+    g.globalAlpha = a; g.fillStyle = hard ? '#a32214' : '#3a1d10'; g.beginPath(); g.roundRect(l, top, w + 22, h, 7); g.fill(); g.strokeStyle = '#ff9a5c'; g.lineWidth = 1; g.stroke();
+    g.font = font; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillStyle = '#fff3ea'; rows.forEach((r, i) => g.fillText(r, l + 11, top + 6 + i * 17));
+  }
   g.globalAlpha = 1;
   // Zoomed in, the resting ones get names too.
-  if (z > 1.6) for (const a of shown.values()) { const f = pond.fish.get(a.id); if (f && !awake(a) && a.id !== focus) { label(a, f, false, dt); g.globalAlpha = 1; } }
+  if (z > (pond.close || 1.6)) for (const a of shown.values()) { const f = pond.fish.get(a.id); if (f && !awake(a) && a.id !== focus) { label(a, f, false, dt); g.globalAlpha = 1; } }
 }
 
 /* ---------- frame ---------- */
@@ -281,7 +324,7 @@ function frame(ms) {
   const busy = moving || goal || fingers.size || Math.hypot(...glide) > 4;
   if (ms - last < (document.hasFocus() && (busy || !pond.fps) ? 15 : 32)) return;
   const real = (ms - last) / 1000, dt = Math.min(0.05, real); last = ms; now += dt;
-  moveCam(Math.min(0.25, real));
+  moveCam(Math.min(0.25, real)); holding();
   pond.step(calm.matches ? dt * 0.15 : dt);
   pulse += dt;
   if (pulse > 1.7) { pulse = 0; if (!pond.pulse) for (const a of shown.values()) if (a.state === 'wait') { const f = pond.fish.get(a.id); if (f) pond.ripple(...pond.at(f), 1); } }
@@ -295,6 +338,7 @@ function onFeed(items) {
   feed = feed.concat(items).filter(e => Date.now() - e.t < 10 * MIN);
   if (!first && !stats) items.slice(-24).forEach((e, i) => {
     const a = shown.get(e.id), f = pond.fish.get(e.id); if (!a || !f) return;
+    if (e.act === 'told' && pond.told) return pond.told(e.id, e.text.replace(/^Overseer: /, ''), e.hard);
     if (pond.pulse) return pond.pulse(e.id, (i % 8) * 0.12);
     sparks.push({ id: e.id, tool: a.tool, u: -(i % 8) * 0.09 }); pond.ripple(f.x, f.y, 0.7);
   });
@@ -339,22 +383,23 @@ function setStats(on) {
 const dot = a => { const d = el('i', { className: `dot ${a.tool} ${a.state === 'wait' ? 'wait' : awake(a) ? 'on' : a.failed ? 'failed' : ''}` }); return d; };
 
 function drawHeader() {
-  const mine = data.agents.filter(a => WATCH || !a.friend), live = mine.filter(awake), theirs = WATCH ? 0 : data.agents.filter(a => a.friend && awake(a)).length, waiting = live.filter(a => a.state === 'wait');
+  const mine = data.agents.filter(a => WATCH || !a.friend), live = mine.filter(awake), away = WATCH ? [] : data.agents.filter(a => a.friend && awake(a)), theirs = away.length, waiting = live.filter(a => a.state === 'wait');
   const shownResting = mine.filter(a => !awake(a) && inRange(a)).length;
   $('#tools').replaceChildren(...Object.entries(TOOLS).map(([tool, name]) => {
-    const n = live.filter(a => a.tool === tool).length;
+    const own = live.filter(a => a.tool === tool).length, far = away.filter(a => a.tool === tool).length, n = own + far, split = far ? ` (${own} yours, ${far} from friends)` : '';
     const idle = mine.filter(a => a.tool === tool && !awake(a) && inRange(a)).length;
-    const b = el('button', { title: `${n} working, ${idle} resting. Click to spotlight ${name}.` }, el('i', { className: `dot ${tool} ${n ? 'on' : ''}` }), el('span', { textContent: name }), n || !idle ? el('b', { textContent: n }) : el('em', { textContent: `${idle} resting` }));
+    const b = el('button', { title: `${n} working${split}, ${idle} resting. Click to spotlight ${name}.` }, el('i', { className: `dot ${tool} ${n ? 'on' : ''}` }), el('span', { textContent: name }), n || !idle ? el('b', { textContent: n }) : el('em', { textContent: `${idle} resting` }));
     b.setAttribute('aria-pressed', spotlight === tool);
-    b.setAttribute('aria-label', `${name}, ${n} working, ${idle} resting`);
+    b.setAttribute('aria-label', `${name}, ${n} working${split}, ${idle} resting`);
     b.onclick = () => { spotlight = spotlight === tool ? null : tool; layout(); drawHeader(); drawFeed(); if (view === 'list') drawList(); };
     return b;
   }));
-  const text = live.length ? `${live.length - waiting.length} working, ${shownResting} resting` : WATCH ? data.agents.length ? "Everyone's resting." : '' : `Everyone's resting. Start an agent and it will surface here.`;
+  const busy = live.length - waiting.length;
+  const text = live.length || theirs ? `${busy + theirs} working${theirs ? ` (${busy} yours, ${theirs} from friends)` : ''}, ${shownResting} resting` : WATCH ? data.agents.length ? "Everyone's resting." : '' : `Everyone's resting. Start an agent and it will surface here.`;
   const sum = $('#summary');
-  sum.replaceChildren(text + (theirs ? `, plus ${theirs} from friends` : '') + data.sources.filter(s => s.place && !s.ok).map(s => `, can't reach the ${s.place}`).join(''));
+  sum.replaceChildren(text + data.sources.filter(s => s.place && !s.ok).map(s => `, can't reach the ${s.place}`).join(''));
   if (waiting.length) sum.append(el('button', { textContent: waiting.length === 1 ? '1 needs you' : `${waiting.length} need you`, onclick: () => select(waiting[0].id) }));
-  document.title = waiting.length ? `(${waiting.length}) needs you · ${theme.name}` : live.length ? `${live.length} working · ${theme.name}` : theme.name;
+  document.title = waiting.length ? `(${waiting.length}) needs you · ${theme.name}` : live.length + theirs ? `${live.length + theirs} working · ${theme.name}` : theme.name;
   for (const b of document.querySelectorAll('#range button')) b.setAttribute('aria-pressed', b.dataset.range === range);
   $('#listBtn').setAttribute('aria-expanded', view === 'list');
   document.body.classList.toggle('open', !!view);
@@ -373,9 +418,10 @@ function drawHeader() {
 }
 
 const timer = t => { const s = el('time', { textContent: span(t) }); s.dataset.since = t; return s; };
+const placeTag = a => a.place ? el('span', { className: 'place', textContent: a.place }) : null;
 function row(a, kid) {
   const b = el('button', { className: 'row' + (kid ? ' kid' : '') + (awake(a) ? ' up' : '') }, dot(a),
-    el('span', {}, el('strong', { textContent: a.title }, a.strikes ? crosses(a.strikes) : null), el('small', { textContent: status(a) })), awake(a) && a.since ? timer(a.since) : null);
+    el('span', {}, el('strong', { textContent: a.title }, placeTag(a), a.strikes ? crosses(a.strikes) : null), el('small', { textContent: status(a) })), awake(a) && a.since ? timer(a.since) : null);
   b.dataset.id = a.id;
   b.onclick = () => select(a.id);
   b.onmouseenter = b.onfocus = () => { hovered = a.id; };
@@ -430,7 +476,7 @@ async function drawAgent() {
     const more = some.length < kids.length && el('button', { className: 'more', textContent: `Show ${kids.length - some.length} more`, onclick: () => { unfolded = id; render(); } });
     const up = awake(a), text = up && a.after ? `${a.text}, after ${a.after}` : status(a), steps = squash(d?.steps || []);
     const section = (title, ...body) => body.some(Boolean) ? [el('h3', { textContent: title }), ...body] : [];
-    fill(closeBtn(), back, el('h2', { textContent: a.title }),
+    fill(closeBtn(), back, el('h2', { textContent: a.title }, placeTag(a)),
       el('p', { className: 'meta', textContent: parent ? `Helper for ${parent.title}, in ${TOOLS[a.tool]}` : `${TOOLS[a.tool]}, in ${a.project === 'No folder' ? 'no folder' : a.project}` }),
       el('div', { className: 'now ' + (a.state === 'wait' ? 'wait' : up ? 'up' : '') }, el('p', { textContent: text }),
         up && a.started ? el('small', {}, 'Working for ', timer(a.started)) : null),
@@ -512,12 +558,21 @@ function moveCam(dt) {
 }
 
 const fingers = new Map();
-let drag = null, tapped = 0;
+let drag = null, tapped = 0, hold = null;
+function holding() {
+  if (hold && (!drag || drag.moved)) hold = null;
+  if (!hold) return void (pond.charge && (pond.charge = null));
+  const u = (performance.now() - hold.at - 180) / 700, id = hold.id; pond.charge = u > 0 ? { id, u: Math.min(1, u) } : null;
+  if (u >= 1) { hold = pond.charge = null; drag.moved = true; select(id); getMad(id); }
+}
 ink.onpointerdown = e => {
   if (e.button > 1) return;
   if (e.button === 1) e.preventDefault();
   goal = null; glide = [0, 0]; fingers.set(e.pointerId, [e.clientX, e.clientY]); ink.setPointerCapture(e.pointerId);
   drag = { x: e.clientX, y: e.clientY, moved: fingers.size > 1, trail: [] };
+  // In worlds that can show it, holding still on an agent you can tell off builds up to exactly that.
+  const a = 'charge' in pond && fingers.size === 1 && data.agents.find(a => a.id === pond.hit(e.clientX, e.clientY));
+  hold = a && a.tool === 'opencode' && !a.place && !a.friend && !a.replacedBy && (a.strikes || 0) < 3 ? { id: a.id, at: performance.now() } : null;
 };
 ink.onpointermove = e => {
   const old = fingers.get(e.pointerId), c = cam();

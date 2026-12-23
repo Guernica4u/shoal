@@ -4,7 +4,7 @@ import { open, readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { betterTitle, brief, clip, describe, projectName, sayStep, thinking } from './describe.mjs';
 
-const TAIL = 384 * 1024, MAX_TAIL = 6 * 1024 * 1024;
+const TAIL = 384 * 1024, MAX_TAIL = 6 * 1024 * 1024, PLAN_TAIL = 16 * 1024 * 1024;
 const SUB_STALE = 20 * 60e3; // a sub-agent silent this long is no longer running
 const RESCAN = 5000;
 
@@ -25,6 +25,7 @@ class Transcript {
     this.rest = Buffer.alloc(0);
     this.pending = new Map();
     this.steps = [];
+    this.plan = null; // its own step list: 'pending', 'in_progress' or 'completed' for each step
     this.phase = 'think';
     this.title = this.prompt = this.said = this.model = this.cwd = this.home = '';
     this.last = this.created = 0;
@@ -44,6 +45,7 @@ class Transcript {
         if (from === 0 || span >= MAX_TAIL || (this.last && (this.steps.length || this.said))) break;
       }
       await this.readHead(size);
+      if (!this.plan && Date.now() - this.last < 864e5) await this.findPlan(size);
     } else {
       this.feed(await readRange(this.file, this.offset, size));
     }
@@ -92,6 +94,7 @@ class Transcript {
         if (b.type === 'tool_use') {
           const step = { key: b.id, t, ...describe(b.name, b.input) };
           this.pending.set(b.id, step);
+          if (/(update_plan|TodoWrite)$/.test(b.name)) this.planned(b.input || {}, b.id);
           this.log(step);
         } else if (b.type === 'text' && b.text.trim()) { this.said = b.text; this.phase = 'write'; this.log({ key: `${o.uuid}s`, t, ...sayStep(b.text) }); }
         else if (b.type === 'thinking') this.phase = 'think';
@@ -113,6 +116,35 @@ class Transcript {
     this.pending.clear(); // a new message means nothing older is still running
     if (ask.startsWith('[Request interrupted')) this.ended = true;
     else if (ask && !o.isCompactSummary) this.prompt = ask;
+  }
+
+  // The step list arrives whole, and is then ticked off by number or one step at a time.
+  planned({ items, todos, advance, done, start }, id) {
+    if (id === this.ticked) return; this.ticked = id; // the same call is often written down twice
+    const list = items || todos;
+    if (Array.isArray(list)) return void (this.plan = list.map(x => x?.status));
+    const p = this.plan; if (!p) return;
+    const now = p.indexOf('in_progress');
+    if (advance) { if (now >= 0) p[now] = 'completed'; const next = p.indexOf('pending'); if (next >= 0) p[next] = 'in_progress'; }
+    for (const n of Array.isArray(done) ? done : []) if (p[n - 1]) p[n - 1] = 'completed';
+    if (p[start - 1]) p[start - 1] = 'in_progress';
+  }
+  // In a long session the list can be far above the part that was read. Looked for once.
+  async findPlan(size) {
+    const buf = await readRange(this.file, Math.max(0, size - PLAN_TAIL), size); this.ticked = '';
+    for (const word of ['update_plan"', 'TodoWrite"']) for (let at = -1; (at = buf.indexOf(word, at + 1)) !== -1;) {
+      const end = buf.indexOf(10, at), to = end < 0 ? buf.length : end; let o;
+      try { o = JSON.parse(buf.toString('utf8', buf.lastIndexOf(10, at) + 1, to)); } catch {}
+      if (o?.type === 'assistant' && Array.isArray(o.message?.content)) for (const b of o.message.content) if (b.type === 'tool_use' && /(update_plan|TodoWrite)$/.test(b.name)) this.planned(b.input || {}, b.id);
+      at = to;
+    }
+  }
+  // [steps done, steps in all]. The last step is never ticked off: it counts as done once the turn has ended.
+  progress(idle) {
+    const p = this.plan; if (!p?.length) return null;
+    const done = p.filter(x => x === 'completed').length;
+    if (idle && this.ended && done === p.length - 1 && p.at(-1) === 'in_progress') return [p.length, p.length];
+    return idle && !done ? null : [done, p.length]; // finished without ever ticking anything off: the list says nothing
   }
 
   log(step) { this.steps.push(step); if (this.steps.length > 80) this.steps.shift(); }
@@ -199,6 +231,7 @@ export function claudeSource(root) {
           title: a.parent ? clip(a.meta?.description || log.first || 'Helper')
             : betterTitle([proc?.nameSource === 'user' && proc.name, log.title, proc?.name].find(n => n && n !== 'New session'), log.first, projectName(log.cwd)),
           project: projectName(log.home || log.cwd), model: log.model,
+          plan: log.progress(state === 'idle'),
           state, act: now?.act || null, text: now?.text || '', after: now?.after || '', since: now?.since || 0,
           started: state === 'idle' ? 0 : a.parent ? log.created : proc?.promptedAt || log.created, failed: false,
           created: log.created || log.last,

@@ -4,16 +4,16 @@ import { TAU, seedOf, context, program, target, quadVS, downFS, upFS } from './g
 import { models, HOLD_LIFT, POST_LIFT } from './emberhold-models.js';
 
 // The camera looks down at a fixed angle with no perspective, so flat ground lines up exactly with page pixels.
-const S = Math.sin(0.98), C = Math.cos(0.98);
+export const S = Math.sin(0.98), C = Math.cos(0.98);
 const MOON = (v => { const m = Math.hypot(...v); return v.map(x => x / m); })([-0.62, 0.72, -0.16]);
 // By tool: 0 Claude Code (wizards), 1 OpenCode (orcs), 2 spare (knights).
-const FIRE = [[1, 0.40, 0.09], [0.62, 0.86, 0.16], [0.60, 0.34, 1]], RUNE = [[1, 0.42, 0.10], [0.27, 0.72, 0.07], [0.50, 0.34, 1]], AMBER = [1, 0.62, 0.05];
-const ACT = { run: 1, edit: 1, write: 1, read: 2, search: 2, web: 2, think: 3, delegate: 3 };
+export const FIRE = [[1, 0.40, 0.09], [0.62, 0.86, 0.16], [0.60, 0.34, 1]], RUNE = [[1, 0.42, 0.10], [0.27, 0.72, 0.07], [0.50, 0.34, 1]], AMBER = [1, 0.62, 0.05];
+export const ACT = { run: 1, edit: 1, write: 1, read: 2, search: 2, web: 2, think: 3, delegate: 3 };
 const BASE = { hold: 150, post: 92, keep: 62, tent: 34 };
 // How far each kind reaches above, below and beside its centre on screen, at natural size.
 const REACH = { hold: [92, 62, 74], post: [44, 28, 34], keep: [30, 18, 24], tent: [9, 9, 11] };
 
-const HEAD = `#version 300 es
+export const HEAD = `#version 300 es
 precision highp float;
 precision highp sampler2DShadow;
 const float S=${S.toFixed(6)},C=${C.toFixed(6)};
@@ -79,7 +79,7 @@ void main(){vec3 p=aP,n=aN;float aux=aM.w,sd=iB.y*60.,act=iB.w,t=uTime;
   vN=vec3(n.x*co+n.z*si,n.y,-n.x*si+n.z*co);vUv=aM.xy;vI=vec4(aM.z,iB.xy,iC.x);vJ=vec4(iC.y,iA.z,iC.z,aux);
   if(uPass>.5){vec4 q=vec4(vW,1);gl_Position=vec4(dot(q,uSun[0]),dot(q,uSun[1]),dot(q,uSun[2]),1);}else gl_Position=project(vW);
 }`;
-const objFS = HEAD + LIGHT + `
+export const objFS = HEAD + LIGHT + `
 in vec3 vW,vN,vL; in vec2 vUv; flat in vec4 vI; flat in vec4 vJ; out vec4 o; uniform vec3 uRune[3];
 vec3 bricks(vec2 u,float s){u/=s;float row=floor(u.y);u.x=u.x*.5+.5*mod(row,2.);vec2 i=vec2(floor(u.x),row),f=fract(u);
   vec2 w=max(fwidth(u),.001);vec2 e=smoothstep(vec2(0),vec2(.07,.13)+w,f)*smoothstep(vec2(0),vec2(.07,.13)+w,1.-f);float far=clamp(max(w.x,w.y)*1.4,0.,1.);
@@ -110,7 +110,7 @@ void main(){vec3 n=normalize(vN);int m=int(vI.x+.5),k=int(vI.y+.5);float heat=vJ
   c+=e;
   float dim=vI.w;c=mix(c,vec3(dot(c,vec3(.3,.5,.2)))*vec3(.6,.75,1.)*.32,dim);
   o=vec4(c,1);}`;
-const shadeFS = `#version 300 es
+export const shadeFS = `#version 300 es
 precision mediump float; void main(){}`;
 
 /* ---------- flat and glowing things: one instanced quad each ---------- */
@@ -164,7 +164,7 @@ void main(){vec3 c=texture(uTex,vUv).rgb+texture(uBloom,vUv).rgb*.28;vec2 s=vec2
   c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);c=pow(clamp(c,0.,1.),vec3(1./2.2));
   o=vec4(c+(hash(s+fract(uTime))-.5)*.014,1);}`;
 
-const ease = (dt, r) => 1 - Math.exp(-dt * r);
+export const ease = (dt, r) => 1 - Math.exp(-dt * r);
 const kindOf = s => s.up ? (s.parent ? 'post' : 'hold') : s.parent ? 'tent' : 'keep';
 
 export class Emberhold {
@@ -269,7 +269,8 @@ export class Emberhold {
     if (key && key[0] <= x0 && key[1] >= x1 && key[2] <= z0 && key[3] >= z1 && (key[1] - key[0]) < (x1 - x0) * 2 + 24) return;
     const g = 4, X0 = x0 - g, X1 = x1 + g, Z0 = z0 - g, Z1 = z1 + g; this.planted = [X0, X1, Z0, Z1].join();
     const B = 130, bins = new Map(), block = (x, z, r) => { for (let i = Math.floor((x - r) / B); i <= Math.floor((x + r) / B); i++) for (let j = Math.floor((z - r) / B); j <= Math.floor((z + r) / B); j++) { const b = i + ',' + j; bins.has(b) ? bins.get(b).push(x, z, r * r) : bins.set(b, [x, z, r * r]); } };
-    for (const f of this.fish.values()) {
+    if (this.keepClear) this.keepClear(block);
+    else for (const f of this.fish.values()) {
       const s = f.s, t = kindOf(s), n = s.length / BASE[t]; block(s.x, s.y / S + 8 * n, { hold: 100, post: 58, keep: 42, tent: 20 }[t] * n + 9 * k);
       const p = this.fish.get(s.parent); if (p) { const c = this.curve({ x: p.s.x, y: p.s.y }, { x: s.x, y: s.y, seed: f.seed }); for (let i = 1; i < 14; i++) block(...c(i / 14), (s.up ? 26 : 13) * k); }
     }
@@ -287,18 +288,13 @@ export class Emberhold {
     for (const k in out) { this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.mesh[k].b); this.gl.bufferData(this.gl.ARRAY_BUFFER, new Float32Array(out[k]), this.gl.STATIC_DRAW); }
   }
 
-  draw() {
-    const { gl, pr, W, H, cam } = this, t = this.time, z = cam.z;
-    this.plant();
-    const inst = {}, lamps = [], sprites = [], roads = [], add = (m, ...v) => (inst[m] ??= []).push(...v);
-    const lamp = (x, zz, r, c, i) => lamps.push(x, zz, 0, r, c[0] * i, c[1] * i, c[2] * i, 0), trod = (x, zz, r, a) => lamps.push(x, zz, 0, r, 0, 0, 0, a);
-    const sprite = (x, y, zz, size, c, a, type, seed = 0, extra = 0) => sprites.push(x, y, zz, size, c[0], c[1], c[2], a, type, seed, extra, 0);
+  // Everyone standing on the land. Another world can put its own people here.
+  actors(q) {
+    const { W, H, cam } = this, t = this.time, z = cam.z, { add, lamp, trod, sprite, lamps, roads } = q;
     const vx0 = cam.x - 170, vx1 = cam.x + W / z + 170, vy0 = cam.y - 130, vy1 = cam.y + H / z + 230;
-
-    let count = 0, changed = false;
     for (const f of this.fish.values()) {
       const s = f.s, p = this.fish.get(s.parent);
-      if (p) { const r = this.road(p, f); if (r !== f.drawn) { f.drawn = r; changed = true; } roads.push(r.verts); count += r.verts.length; for (const l of r.lamps) lamps.push(l); }
+      if (p) { const r = this.road(p, f); if (r !== f.drawn) { f.drawn = r; q.changed = true; } roads.push(r.verts); for (const l of r.lamps) lamps.push(l); }
       if (f.x < vx0 || f.x > vx1 || f.y < vy0 || f.y > vy1) continue;
       const k = f.size, x = f.x, gz = f.y / S, kind = s.kind, on = (1 - f.dim * 0.85) * f.grow, flick = 0.88 + 0.08 * Math.sin(t * 9 + f.seed * 50) + 0.05 * Math.sin(t * 23 + f.seed * 90);
       add(f.type + kind, x, gz, k, 0, kind, f.seed, f.grow, 0, f.dim, Math.min(1.4, f.heat + f.flash * 0.5), 0, 0);
@@ -327,14 +323,25 @@ export class Emberhold {
     }
     for (const b of this.bolts) {
       const p = this.fish.get(b.f.s.parent); if (!p || b.u < 0) continue;
-      const c = this.curve(p, b.f), col = RUNE[b.f.s.kind], at = u => { const [x, zz] = c(1 - u); return [x, 22 * this.k + Math.sin(u * Math.PI) * 46 * this.k, zz]; }, q = at(b.u), on = 1 - b.f.dim * 0.85;
-      lamp(q[0], q[2], 75 * this.k, col, 0.8 * on * Math.min(1, 1.6 / this.cam.z));
+      const c = this.curve(p, b.f), col = RUNE[b.f.s.kind], at = u => { const [x, zz] = c(1 - u); return [x, 22 * this.k + Math.sin(u * Math.PI) * 46 * this.k, zz]; }, now = at(b.u), on = 1 - b.f.dim * 0.85;
+      lamp(now[0], now[2], 75 * this.k, col, 0.8 * on * Math.min(1, 1.6 / this.cam.z));
       for (let j = 0; j < 16; j++) { const u = b.u - j * 0.013; if (u > 0) sprite(...at(u), (11 - j * 0.6) * this.k * Math.min(1, 1.5 / this.cam.z), col, (1 - j / 16) * 1.1 * on, 5); }
     }
     for (const w of this.waves) if (w.u >= 0) { const e = 1 - (1 - w.u) ** 2; sprite(w.x, 0, w.z, w.r * (0.25 + 0.75 * e), w.color, (1 - w.u) ** 1.5 * 0.4, 1); lamp(w.x, w.z, w.r * 1.2, w.color, (1 - w.u) ** 2 * 0.25); }
+  }
+  // Where the dragon is, u radians into its round.
+  flight(u) { return [this.W / 2 + Math.cos(u) * this.W * 0.62, (this.H * 0.55 + Math.sin(2 * u) * this.H * 0.42) / S]; }
+
+  draw() {
+    const { gl, pr, W, H, cam } = this, t = this.time, z = cam.z;
+    this.plant();
+    const inst = {}, lamps = [], sprites = [], roads = [], add = (m, ...v) => (inst[m] ??= []).push(...v);
+    const lamp = (x, zz, r, c, i) => lamps.push(x, zz, 0, r, c[0] * i, c[1] * i, c[2] * i, 0), trod = (x, zz, r, a) => lamps.push(x, zz, 0, r, 0, 0, 0, a);
+    const sprite = (x, y, zz, size, c, a, type, seed = 0, extra = 0) => sprites.push(x, y, zz, size, c[0], c[1], c[2], a, type, seed, extra, 0);
+    const q = { add, lamp, trod, sprite, lamps, roads, changed: false }; this.actors(q); const count = roads.reduce((n, r) => n + r.length, 0), changed = q.changed;
     // A dragon circles the whole realm. Its shadow crosses the snow before it does.
-    const flight = u => [W / 2 + Math.cos(u) * W * 0.62, (H * 0.55 + Math.sin(2 * u) * H * 0.42) / S], du = t * 0.075 + 2.1, d0 = flight(du), d1 = flight(du + 0.01), head = Math.atan2(d1[0] - d0[0], d1[1] - d0[1]);
-    add('dragon', d0[0], d0[1], 0.62, head, 0, 0.5, 1, 0, 0, 1, 130, 0); this.beast = d0;
+    const du = t * 0.075 + 2.1, d0 = this.flight(du), d1 = this.flight(du + 0.01), head = Math.atan2(d1[0] - d0[0], d1[1] - d0[1]);
+    add('dragon', d0[0], d0[1], 0.62, head, 0, 0.5, 1, 0, 0, 1, this.sky || 130, 0); this.beast = d0;
 
     /* ---- draw ---- */
     const dep = [((cam.y + H / 2 / z) / S) * C, H / z / S * C * 0.6 + 420];
@@ -363,12 +370,12 @@ export class Emberhold {
     for (const k in inst) { gl.bindBuffer(gl.ARRAY_BUFFER, this.mesh[k].b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(inst[k]), gl.DYNAMIC_DRAW); }
     const solids = () => { for (const [k, a] of [...Object.entries(inst), ...Object.entries(this.trees)]) if (a.length) { gl.bindVertexArray(this.mesh[k].a); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.mesh[k].n, a.length / 12); } };
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shade.f); gl.viewport(0, 0, 2048, 2048); gl.clear(gl.DEPTH_BUFFER_BIT); u = use('shade'); gl.uniform1f(u.uPass, 1); solids();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shade.f); gl.viewport(0, 0, 2048, 2048); gl.clear(gl.DEPTH_BUFFER_BIT); u = use('shade'); gl.uniform1f(u.uPass, 1); solids(); this.more?.(use, true);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.ms.f); gl.viewport(0, 0, this.scene.w, this.scene.h); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     bind(0, this.lit.t[0]); bind(1, this.lit.t[1]); bind(2, this.shade.t); bind(3, this.land.t[0]);
     u = use('ground'); gl.uniform1i(u.uLand, 3); gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    u = use('obj'); gl.uniform1f(u.uPass, 0); gl.uniform3fv(u.uRune, RUNE.flat()); solids();
+    u = use('obj'); gl.uniform1f(u.uPass, 0); gl.uniform3fv(u.uRune, RUNE.flat()); solids(); this.more?.(use, false);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     u = use('road'); gl.uniform1f(u.uMap, 0); gl.bindVertexArray(this.roadV.a); gl.drawArrays(gl.TRIANGLES, 0, count / 8);
     use('sprite'); load(this.spriteV, sprites); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, sprites.length / 12);

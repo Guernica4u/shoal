@@ -15,7 +15,7 @@ It has mostly been used on Windows.
 
 ## What it does
 
-- **Five themes:** a koi pond, a frozen kingdom, a space fleet, plain dots, and dots that are little clocks.
+- **Five themes:** a koi pond, a frozen kingdom, a space fleet, giants building a castle, and plain dots that are little clocks.
 - **Stats:** graphs of what your agents did in the last 10 minutes, day or week.
 - **Moving dots are real:** each one is a step a helper just took.
 - **Talk back (OpenCode only):** send a message, stop an agent, or get mad at it. Three strikes and you can replace a helper with a fresh one.

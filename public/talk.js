@@ -38,6 +38,9 @@ export function talkBox(ctx) {
   return box.node;
 }
 
+// Opens the telling-off choices for one agent. Nothing is sent until one is picked.
+export function getMad(id) { const box = boxes.get(id); if (box) { box.mode = 'mad'; box.note = ''; paint(box); box.text.focus(); } }
+
 function paint(box) {
   const { a, reasons, helpers, name } = box.ctx, n = a.strikes || 0, up = a.state !== 'idle', out = n >= 3;
   const sig = JSON.stringify([n, up, box.mode, box.note, box.busy, a.replacedBy, helpers]);

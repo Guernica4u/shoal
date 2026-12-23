@@ -37,6 +37,13 @@ export function opencodeSource(tool, file) {
   const step = p => p.type === 'tool' ? { key: p.key, t: p.t, ...describe(p.name, p), failed: p.status === 'error' }
     : p.type === 'text' && p.txt?.trim() ? { key: p.key, t: p.t, ...sayStep(p.txt) } : null;
 
+  // Messages from whoever runs the agents (the overseer, the lead, or a strike from you), told apart from ordinary ones by how they open.
+  const told = m => {
+    const x = (m.x || '').replace(/\s+/g, ' ').trim(), head = x.slice(0, 170); if (!/\boverseer\b|^from the lead\b|^strike \d/i.test(head)) return null;
+    const job = /^new job\b/i.test(x), text = x.replace(/^(new job|message|news|update|extra clue|from the lead)\b[^:.]{0,70}[:.]\s*/i, '').replace(/^strike (\d).*?user\.\s*/i, 'Strike $1. ');
+    return { key: m.id + '.told', t: m.t, act: 'told', hard: !job, text: clip(`Overseer: ${text}`, 110) };
+  };
+
   return {
     tool,
     async list() {
@@ -66,6 +73,7 @@ export function opencodeSource(tool, file) {
         // A message can keep gaining steps for a while after it starts, so look back a little further.
         for (const m of db.prepare(`select id, session_id s from session_message where time_created > ? and type='assistant'`).all(since - 10 * 60e3))
           for (const p of q.all(m.id)) if (p.t > since && p.status !== 'pending') { const e = step(p); if (e) out.push({ id: `${tool}:${m.s}`, ...e }); }
+        for (const m of db.prepare(`select id, session_id s, time_created t, substr(json_extract(data,'$.text'),1,400) x from session_message where time_created > ? and type='user'`).all(since)) { const e = told(m); if (e) out.push({ id: `${tool}:${m.s}`, ...e }); }
         return out;
       }) || [];
     },

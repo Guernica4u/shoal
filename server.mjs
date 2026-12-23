@@ -106,9 +106,9 @@ async function loop() {
 }
 
 const JS = 'text/javascript', FILES = {
-  '/': ['themes.html', 'text/html'], ...Object.fromEntries(['shoal', 'emberhold', 'voidwake', 'minimal', 'dials'].map(n => ['/' + n, ['index.html', 'text/html']])),
+  '/': ['themes.html', 'text/html'], ...Object.fromEntries(['shoal', 'emberhold', 'voidwake', 'titanforge', 'minimal'].map(n => ['/' + n, ['index.html', 'text/html']])),
   '/style.css': ['style.css', 'text/css'],
-  ...Object.fromEntries(['app', 'gl', 'themes', 'picker', 'place', 'pond', 'shaders', 'model', 'emberhold', 'emberhold-models', 'voidwake', 'voidwake-models', 'minimal', 'dials', 'stats', 'talk', 'share', 'room', 'watch'].map(n => [`/${n}.js`, [`${n}.js`, JS]])),
+  ...Object.fromEntries(['app', 'gl', 'themes', 'picker', 'place', 'pond', 'shaders', 'model', 'emberhold', 'emberhold-models', 'voidwake', 'voidwake-models', 'titanforge', 'titanforge-models', 'minimal', 'stats', 'talk', 'share', 'room', 'watch'].map(n => [`/${n}.js`, [`${n}.js`, JS]])),
 };
 
 // Reads a small JSON body, or null if it is not one.
@@ -142,6 +142,7 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify(out));
   }
   if (url.pathname === '/api/history') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify(withRemotes(past()))); }
+  if (url.pathname === '/dials') return res.writeHead(302, { location: '/minimal' }).end();
   if (/^\/(nightshift|wildwood)$/.test(url.pathname)) return res.writeHead(302, { location: '/' }).end(); // old bookmarks
   if (url.pathname === '/api/hello') return res.end('shoal');
   const file = FILES[url.pathname];
